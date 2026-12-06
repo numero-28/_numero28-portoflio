@@ -608,7 +608,8 @@ body.index-hidden #projectDots {
     justify-content: space-evenly;
     z-index: 2;
     pointer-events: none;
-
+    mix-blend-mode: difference;
+    filter: invert(1);
 }
 
 .text-thing {
