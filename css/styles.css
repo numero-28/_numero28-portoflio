@@ -8,7 +8,7 @@
     --b: #000000;
     --w: #fff;
     --r: #ff0000;
-    --bgL: #f7f7f7;            /* fondo claro de toda la web */
+    --bgL: #f4f4f2;            /* fondo claro de toda la web */
     --bgD: #0a0a0a;            /* fondo oscuro de toda la web (proyectos, visor) */
     --radius: 15px;            /* redondeo de las cajas de la home y de las imágenes de stuff */
     --gap: 1.2em;              /* margen general: lateral de los botones, separación de las cajas y márgenes de la tarjeta */
@@ -470,7 +470,7 @@ body.index-hidden #projectDots {
     line-height: 1.5;          /* interlineado de todos los textos de los proyectos */
     height: 100%;
     width: 100%;               /* ancho de la tarjeta */
-    padding: 0 5vw 1vw 5vw;
+    padding: 0 var(--gap) 1vw var(--gap);  /* mismo margen que hay entre la tarjeta y la pantalla */
     display: none;
     flex-direction: column;
     justify-content: center;
@@ -501,14 +501,72 @@ body.index-hidden #projectDots {
     object-position: center;
 }
 
+/* Bloques de fotos y vídeos de los proyectos (escritorio):
+   - a --gap del borde de la tarjeta (lo pone .showProject) y a --gap entre sí, también entre bloques
+   - cada bloque mide al menos --slideH de alto (más que una pantalla)
+   - cuando hay dos, se reparten el ancho a partes iguales
+   La foto se ve entera dentro de su caja (object-fit: contain), nunca se recorta */
+@media (min-width: 769px) {
+    .slide:has(> img, > video):not(.icon) {
+        --slideH: 110vh;
+        height: var(--slideH);
+        min-height: var(--slideH);
+        margin: var(--gap) 0 0 0;
+        gap: var(--gap);
+        justify-content: center;
+    }
+
+    .slide:has(> img, > video):not(.icon) > img,
+    .slide:has(> img, > video):not(.icon) > video {
+        flex: 1 1 0;
+        min-width: 0;
+        width: 100% !important;    /* los vídeos traen width/height en línea en el HTML */
+        height: 100% !important;
+        max-width: none !important;
+        object-fit: cover;
+        object-position: center;
+    }
+
+    /* Una sola foto o vídeo a media anchura, pegada a un lado (misma columna que cuando hay dos):
+       <div class="slide half left">  ...  </div>   → a la izquierda
+       <div class="slide half right"> ...  </div>   → a la derecha  */
+    .slide.half:has(> img, > video) > img,
+    .slide.half:has(> img, > video) > video {
+        flex: 0 0 calc((100% - var(--gap)) / 2);
+    }
+
+    .slide.half.left:has(> img, > video) {
+        justify-content: flex-start;
+    }
+
+    .slide.half.right:has(> img, > video) {
+        justify-content: flex-end;
+    }
+
+    /* Foto o vídeo + texto en el mismo bloque: el <p> ocupa la otra mitad y se centra
+       en alto y en ancho dentro de ella. Tipografía y tamaño, los de .slide p */
+    .slide:has(> img, > video):not(.icon) > p {
+        flex: 1 1 0;
+        min-width: 0;
+        width: auto;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+    }
+}
+
 .slide p {
-    font-size: 1.1em;
+    font-size: 4em;
     font-family: var(--helve);
-    color: var(--w);
+    color: var(--bgL);
     width: 60vw;
     display: flex;
     align-items: center;
-    text-align: justify;
+    text-align: center;
+    opacity: 0.8;
+    height: 80%;
 }
 
 #b {
