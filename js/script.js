@@ -211,6 +211,7 @@ $(document).ready(function() {
 
         setTimeout(function() {
             // Devuelve la tarjeta abajo, sin transición (ya es invisible), lista para la próxima vez
+            stopSmoothScroll();
             $overlay.addClass('reset').removeClass('open closing');
             $overlay[0].offsetHeight;
             $overlay.removeClass('reset').scrollTop(0);
@@ -262,6 +263,7 @@ $(document).ready(function() {
         // Al volver arriba, los logos de navegación se ocultan al instante (sin fundido),
         // para que no se vean desaparecer al entrar en el proyecto nuevo
         var $nav = $('#prevProject, #nextProject').addClass('instant');
+        stopSmoothScroll();      // corta el deslizamiento suave que hubiera en marcha
         $overlay.scrollTop(0);
         updateProjectScroll();
         $nav[0].offsetHeight; // aplica el cambio ya, antes de recuperar la transición
@@ -279,6 +281,62 @@ $(document).ready(function() {
         $('#keepScroll').toggleClass('hidden', top > 30);
     }
     $overlay.on('scroll', updateProjectScroll);
+
+    // ---------- SCROLL SUAVE (todas las páginas, con ratón o trackpad) ----------
+    // La rueda no da saltos: la página se desliza hasta su destino y frena poco a poco.
+    // En móvil no actúa (allí no hay rueda): se mantiene el scroll del sistema
+    var SMOOTH_EASE = 0.1;   // suavidad del frenado: más bajo = más suave y más largo (entre 0.05 y 0.2)
+    var SMOOTH_SPEED = 1;    // cuánto avanza cada golpe de rueda: 1.5 = un 50 % más
+    var smooth = { el: null, target: 0, current: 0, running: false, last: 0, raf: 0 };
+
+    // Lo que se desplaza: la tarjeta si hay un proyecto abierto; si no, la página
+    function smoothScroller() {
+        return $('body').hasClass('in-project') ? $overlay[0] : document.scrollingElement;
+    }
+    function smoothMax(el) { return el.scrollHeight - el.clientHeight; }
+
+    function smoothTick(now) {
+        // Mismo ritmo en pantallas de 60 Hz y de 120 Hz
+        var dt = Math.min(now - smooth.last, 100);
+        smooth.last = now;
+        var k = 1 - Math.pow(1 - SMOOTH_EASE, dt / 16.67);
+        smooth.current += (smooth.target - smooth.current) * k;
+        if (Math.abs(smooth.target - smooth.current) < 0.5) smooth.current = smooth.target;
+        smooth.el.scrollTop = smooth.current;
+        if (smooth.current !== smooth.target) smooth.raf = requestAnimationFrame(smoothTick);
+        else smooth.running = false;
+    }
+
+    // Para el deslizamiento al momento (al cambiar de proyecto o cerrar la tarjeta)
+    function stopSmoothScroll() {
+        cancelAnimationFrame(smooth.raf);
+        smooth.running = false;
+        smooth.el = null;
+    }
+
+    window.addEventListener('wheel', function(e) {
+        if (e.ctrlKey || $('body').hasClass('viewer-open')) return;   // zoom con el trackpad, o visor de stuff abierto
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;          // gestos de lado: los hace el sistema
+        var el = smoothScroller();
+        if (!el || smoothMax(el) <= 0) return;                        // si no hay nada que desplazar, no se toca
+        e.preventDefault();
+
+        // Parte de donde esté la página (por si se movió con el teclado o la barra)
+        if (!smooth.running || smooth.el !== el) {
+            smooth.el = el;
+            smooth.current = smooth.target = el.scrollTop;
+        }
+        var d = e.deltaY;
+        if (e.deltaMode === 1) d *= 40;                    // ratones que cuentan en líneas
+        else if (e.deltaMode === 2) d *= el.clientHeight;  // o en páginas
+        smooth.target = Math.max(0, Math.min(smoothMax(el), smooth.target + d * SMOOTH_SPEED));
+
+        if (!smooth.running) {
+            smooth.running = true;
+            smooth.last = performance.now();
+            smooth.raf = requestAnimationFrame(smoothTick);
+        }
+    }, { passive: false });
 
     $('#prevProject, #nextProject').click(function() {
         switchProject($(this).data('project'));

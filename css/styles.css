@@ -501,6 +501,13 @@ body.index-hidden #projectDots {
     object-position: center;
 }
 
+/* Fotos y vídeos de los proyectos: mismas esquinas redondeadas que la tarjeta negra
+   (el logo del principio, .icon, se queda como está) */
+.slide:not(.icon) > img,
+.slide:not(.icon) > video {
+    border-radius: var(--radius);
+}
+
 /* Bloques de fotos y vídeos de los proyectos (escritorio):
    - a --gap del borde de la tarjeta (lo pone .showProject) y a --gap entre sí, también entre bloques
    - cada bloque mide al menos --slideH de alto (más que una pantalla)
