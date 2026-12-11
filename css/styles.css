@@ -1186,6 +1186,10 @@ body.index-hidden #projectDots {
         padding: 0;
     }
 
+    #b {
+        font-size: 3em;
+    }
+
     .icon {
         height: 100vh;
         flex-direction: row;
