@@ -1157,33 +1157,52 @@ body.index-hidden #projectDots {
         margin-top: 3em;
     }
 
-    /* Bloques de fotos de los proyectos (no el logo inicial ni los textos): cada foto ocupa solo
-       su altura real, sin el hueco que dejaba la altura mínima de escritorio (90vh) en las horizontales.
-       Todas las fotos quedan a la misma distancia (--photoGap), sean horizontales o verticales */
+    /* Bloques de fotos y vídeos de los proyectos (no el logo inicial): a todo el ancho, cada uno con su
+       altura real y todos a la misma distancia (--photoGap), sean horizontales o verticales.
+       Los que en escritorio van de dos en dos (o a media anchura), aquí van uno debajo de otro */
     .showProject {
-        --photoGap: 3em;
+        --photoGap: calc(var(--gap) * 1.3);   /* separación entre fotos y vídeos (unos 11px) */
+        --textSpace: 6.5rem;                  /* aire arriba y abajo de los textos */
     }
 
-    .slide:has(> img):not(.icon) {
+    .slide:has(> img, > video):not(.icon) {
         height: auto;
         min-height: 0;
         margin: var(--photoGap) 0 0 0;
         flex-grow: 0;
+        justify-content: flex-start;
+        gap: var(--photoGap);
     }
 
-    .slide:has(> img):not(.icon) img {
-        width: 100%;
+    .slide:has(> img, > video):not(.icon) > img,
+    .slide:has(> img, > video):not(.icon) > video {
+        width: 100% !important;    /* los vídeos traen width/height en línea en el HTML */
+        height: auto !important;
+        max-width: none !important;
+        margin: 0;
+    }
+
+    /* Texto en el mismo bloque que una foto o un vídeo: debajo, con el mismo aire que los bloques de texto */
+    .slide:has(> img, > video):not(.icon) > p {
+        padding: var(--textSpace) 0;
+    }
+
+    /* Bloques de solo texto: aire arriba y abajo (--textSpace) en lugar de una pantalla entera */
+    .showProject .slide:has(> p):not(:has(> img, > video)) {
         height: auto;
+        min-height: 0;
+        margin: 0;
+        padding: var(--textSpace) 0;
+        flex-grow: 0;
     }
 
-    .slide:has(> img):not(.icon) img:not(:first-child) {
-        margin-top: var(--photoGap);
-    }
-
-    /* Textos de los proyectos: mismo margen lateral que las fotos (lo pone .showProject; aquí no se añade ninguno más) */
+    /* Textos de los proyectos: mismo margen lateral que las fotos (lo pone .showProject; aquí no se añade ninguno más)
+       e interlineado más cerrado */
     .slide p {
         width: 100%;
+        height: auto;
         padding: 0;
+        line-height: 1.15;
     }
 
     #b {
