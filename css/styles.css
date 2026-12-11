@@ -1159,7 +1159,7 @@ body.index-hidden #projectDots {
 
     /* Bloques de fotos y vídeos de los proyectos (no el logo inicial): a todo el ancho, cada uno con su
        altura real y todos a la misma distancia (--photoGap), sean horizontales o verticales.
-       Los que en escritorio van de dos en dos (o a media anchura), aquí van uno debajo de otro */
+       Los que en escritorio van de dos en dos o a media anchura, aquí van igual (ver más abajo) */
     .showProject {
         --photoGap: calc(var(--gap) * 1.3);   /* separación entre fotos y vídeos (unos 11px) */
         --textSpace: 6.5rem;                  /* aire arriba y abajo de los textos */
@@ -1180,6 +1180,40 @@ body.index-hidden #projectDots {
         height: auto !important;
         max-width: none !important;
         margin: 0;
+    }
+
+    /* Dos fotos o vídeos en el mismo bloque: lado a lado, como en escritorio, a la misma altura
+       (la de la más alta; la otra se recorta para rellenar su mitad, igual que en escritorio) */
+    .slide:has(> :is(img, video) ~ :is(img, video)):not(.icon) {
+        flex-direction: row;
+        align-items: stretch;
+    }
+
+    .slide:has(> :is(img, video) ~ :is(img, video)):not(.icon) > img,
+    .slide:has(> :is(img, video) ~ :is(img, video)):not(.icon) > video {
+        flex: 1 1 0;
+        min-width: 0;
+        object-fit: cover;
+    }
+
+    /* Una sola foto o vídeo a media anchura (class="slide half", "half left" o "half right"), como en escritorio */
+    .slide.half:has(> img, > video) {
+        flex-direction: row;
+        justify-content: center;
+    }
+
+    .slide.half:has(> img, > video) > img,
+    .slide.half:has(> img, > video) > video {
+        flex: 0 0 calc((100% - var(--photoGap)) / 2);
+        width: calc((100% - var(--photoGap)) / 2) !important;
+    }
+
+    .slide.half.left:has(> img, > video) {
+        justify-content: flex-start;
+    }
+
+    .slide.half.right:has(> img, > video) {
+        justify-content: flex-end;
     }
 
     /* Texto en el mismo bloque que una foto o un vídeo: debajo, con el mismo aire que los bloques de texto */
