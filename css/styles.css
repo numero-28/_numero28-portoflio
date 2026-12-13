@@ -467,7 +467,7 @@ body.index-hidden #projectDots {
 
 .showProject {
     background-color: var(--bgD);
-    line-height: 1.5;          /* interlineado de todos los textos de los proyectos */
+    line-height: 1;          /* interlineado de todos los textos de los proyectos */
     height: 100%;
     width: 100%;               /* ancho de la tarjeta */
     padding: 0 var(--gap) 1vw var(--gap);  /* mismo margen que hay entre la tarjeta y la pantalla */
@@ -578,6 +578,25 @@ body.index-hidden #projectDots {
 
 #b {
     font-family: var(--garaAlt);
+}
+
+#desf {
+    font-family: var(--helveObl);
+    font-size: 1.3em;
+    text-align: justify;
+    line-height: 1.2;
+}
+
+.slide #desf {
+    align-items: center;
+    justify-content: center;
+}
+
+/* El bloque que contiene el texto de Desf lo centra en la pantalla: en horizontal y en vertical.
+   (Sin esto, como el bloque no es .single, el texto se queda pegado a la izquierda y arriba) */
+.slide:has(> #desf) {
+    justify-content: center;
+    align-items: center;
 }
 
 .short {
@@ -1054,6 +1073,17 @@ body.index-hidden #projectDots {
         scroll-snap-stop: always;       /* de una en una, aunque se deslice rápido */
     }
 
+    /* Al tocar una caja (o una foto de stuff), crece un poco mientras el dedo sigue encima (lo marca script.js) */
+    .project,
+    .stuff img {
+        transition: transform 0.3s ease;
+    }
+
+    .project.touch-pressed,
+    .stuff img.touch-pressed {
+        transform: scale(1.03);    /* cuánto crece */
+    }
+
     .project-logo {
         width: 30vw;
         max-width: 70%;
@@ -1139,6 +1169,21 @@ body.index-hidden #projectDots {
 
     #goBack.visible {
         transform: translate(-50%, 0);
+    }
+
+    /* Gestos para cerrar la tarjeta deslizándola hacia abajo o hacia un lado (los controla script.js) */
+    #projectOverlay {
+        touch-action: pan-y;            /* el navegador solo hace el scroll vertical; lo lateral lo lee script.js */
+        overscroll-behavior-y: none;    /* sin rebote arriba del todo: ese tirón hacia abajo es el gesto de cerrar */
+    }
+
+    /* Mientras se arrastra la tarjeta, el index asoma por detrás según lo que se haya arrastrado (--reveal).
+       GO BACK baja hasta salir de la pantalla (lo hace script.js) */
+    body.card-dragging .bt,
+    body.card-dragging #gallery,
+    body.card-dragging #projectDots {
+        opacity: var(--reveal, 0);
+        transition: none;
     }
 
     /* Al pulsarlo se rellena de blanco claro (el texto pasa a oscuro para seguir leyéndose) */
@@ -1309,6 +1354,61 @@ body.index-hidden #projectDots {
         width: 45%;
         font-size: 1.2em;
         text-align: left;
+    }
+
+    /* ---------- STUFF en móvil: carrusel de fotos (lo construye y lo mueve script.js) ---------- */
+    #mViewer {
+        --mvW: 80vw;                       /* ancho de la foto actual; la anterior y la siguiente asoman a los lados */
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        background: rgba(25, 25, 30, 0.99);   /* mismo fondo que el visor de escritorio */
+        overflow: hidden;
+        touch-action: none;                /* los gestos los lleva script.js */
+    }
+
+    /* Título (nombre de la serie), arriba en el centro */
+    .mv-title {
+        position: absolute;
+        top: calc(env(safe-area-inset-top) + 1.8rem);
+        left: 50%;
+        transform: translateX(-50%);
+        font-family: var(--helveObl);
+        font-size: 1.1em;
+        color: var(--w);
+        white-space: nowrap;
+    }
+
+    /* Zona de las fotos: por debajo del título y con aire abajo */
+    .mv-stage {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 15dvh;
+        height: 72dvh;
+    }
+
+    .mv-slide {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: var(--mvW);
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        will-change: transform;
+    }
+
+    /* La foto se ve entera, con las mismas esquinas que el resto de la web */
+    .mv-slide img,
+    .mv-slide video {
+        display: block;
+        max-width: 100%;
+        max-height: 100%;
+        width: auto;
+        height: auto;
+        border-radius: var(--radius);
     }
 
     .carousel-media {

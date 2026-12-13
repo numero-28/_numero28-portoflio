@@ -200,20 +200,44 @@ $(document).ready(function() {
         }, isDesktop ? FADE_MS : 0);
     }
 
-    // GO BACK: la tarjeta se disuelve y vuelve el index tal cual estaba
-    function closeProject() {
-        if (!$('body').hasClass('in-project') || $overlay.hasClass('closing')) return;
-        $('#goBack').removeClass('visible');
+    // GO BACK: la tarjeta se disuelve y vuelve el index tal cual estaba.
+    // Con los gestos de móvil (how = 'down', 'left' o 'right') no se disuelve: la tarjeta sale de la pantalla
+    // en esa dirección (GO BACK ya ha bajado fuera de la pantalla al empezar el gesto) y, cuando ya no se ve,
+    // se desactiva
+    var SWIPE_OUT_MS = 350;  // lo que tarda la tarjeta en salir de la pantalla tras soltar el gesto
+    function closeProject(how) {
+        if (!$('body').hasClass('in-project') || $overlay.is('.closing, .leaving')) return;
+        var o = $overlay[0], gb = $('#goBack')[0], doneMs = CLOSE_MS;
         $('#prevProject, #nextProject').removeClass('project-arrow');
         $('#keepScroll').addClass('hidden');
-        $overlay.addClass('closing');
-        $('body').removeClass('index-hidden');       // el index vuelve mientras la tarjeta se disuelve
+        if (how) {
+            o.style.transition = 'transform ' + SWIPE_OUT_MS + 'ms cubic-bezier(0.25, 0.8, 0.4, 1)';
+            o.style.transform = how === 'down' ? 'translateY(100%)'
+                              : 'translateX(' + (how === 'left' ? '-' : '') + '100%)';
+            $overlay.addClass('leaving');
+            doneMs = SWIPE_OUT_MS;
+            ignoreProjectTapUntil = Date.now() + SWIPE_OUT_MS + 300;  // que el gesto no abra una caja de la home
+        } else {
+            $('#goBack').removeClass('visible');
+            $overlay.addClass('closing');
+        }
+        $('body').removeClass('index-hidden card-dragging');  // el index vuelve mientras la tarjeta se va
 
         setTimeout(function() {
-            // Devuelve la tarjeta abajo, sin transición (ya es invisible), lista para la próxima vez
+            // Devuelve la tarjeta abajo, sin transición (ya no se ve), lista para la próxima vez
             stopSmoothScroll();
-            $overlay.addClass('reset').removeClass('open closing');
-            $overlay[0].offsetHeight;
+            $overlay.addClass('reset').removeClass('open closing leaving');
+            o.style.transition = '';
+            o.style.transform = '';
+            if (how) {
+                // GO BACK se desactiva de golpe, ya fuera de la pantalla
+                gb.style.transition = 'none';
+                $('#goBack').removeClass('visible');
+                gb.style.transform = '';
+                gb.offsetHeight;
+                gb.style.transition = '';
+            }
+            o.offsetHeight;
             $overlay.removeClass('reset').scrollTop(0);
 
             $('body').removeClass('in-project');
@@ -223,7 +247,7 @@ $(document).ready(function() {
             $('#HomekeepScroll').css('opacity', '');
             $('#goBack').removeClass('pressed');
             refreshCursorTone();
-        }, CLOSE_MS);
+        }, doneMs);
     }
 
     // GO BACK: en escritorio cierra al momento; en móvil primero se ve el relleno claro de la pulsación
@@ -240,6 +264,130 @@ $(document).ready(function() {
             $(this).addClass('pressed');
             setTimeout(closeProject, PRESS_MS);
         });
+
+    // ---------- MÓVIL: cerrar la tarjeta con gestos (además de GO BACK) ----------
+    // - Deslizar hacia abajo: solo si el proyecto está arriba del todo al empezar a tocar
+    // - Deslizar hacia un lado: desde cualquier punto del proyecto
+    // Para no cerrar nada sin querer al hacer scroll:
+    //   · el gesto se decide en los primeros píxeles: si el dedo va en vertical, es scroll y no se toca
+    //   · el lateral tiene que ser claramente lateral (más horizontal que vertical, ver SIDE_RATIO)
+    //   · hay que soltar pasado un recorrido mínimo, o con un golpe rápido; si no, la tarjeta vuelve a su sitio
+    //   · no se usan los bordes de la pantalla, que en el iPhone son el gesto de "atrás" del navegador
+    (function cardGestures() {
+        var o = $overlay[0];
+        if (!o) return;
+        var LOCK = 10;            // píxeles que se mueve el dedo antes de decidir qué gesto es
+        var SIDE_RATIO = 1.6;     // el lateral tiene que ser 1,6 veces más horizontal que vertical
+        var CLOSE_DOWN = 120;     // recorrido hacia abajo para cerrar al soltar (px)
+        var CLOSE_SIDE = 0.3;     // recorrido lateral para cerrar al soltar (proporción del ancho de pantalla)
+        var FLICK = 0.5;          // velocidad de un golpe rápido que cierra aunque el recorrido sea corto (px/ms)
+        var EDGE = 24;            // franja de los bordes izquierdo y derecho que se deja al navegador (px)
+
+        var gb = document.getElementById('goBack');
+        var tracking = false, mode = null, startX, startY, startTop, dx, dy, samples;
+
+        function enabled() {
+            return isMobile() && $('#goBack').hasClass('visible') && !$overlay.is('.closing, .leaving');
+        }
+        // Mientras se arrastra, el index asoma por detrás poco a poco
+        function setReveal(p) {
+            document.body.style.setProperty('--reveal', Math.min(1, Math.max(0, p)).toFixed(3));
+        }
+        // Velocidad de los últimos ~100 ms del gesto
+        function velocity() {
+            var last = samples[samples.length - 1], first = samples[0];
+            for (var i = samples.length - 1; i >= 0; i--) {
+                if (last.t - samples[i].t > 100) break;
+                first = samples[i];
+            }
+            var dt = Math.max(1, last.t - first.t);
+            return { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt };
+        }
+        // GO BACK baja hasta salir de la pantalla (sin desvanecerse) al empezar a arrastrar
+        function hideGoBack() {
+            var off = window.innerHeight - gb.getBoundingClientRect().top + 10;
+            gb.style.transition = 'transform 0.25s ease-in';
+            gb.style.transform = 'translate(-50%, ' + Math.round(off) + 'px)';
+        }
+        // La tarjeta y GO BACK vuelven a su sitio
+        function springBack() {
+            o.style.transition = gb.style.transition = 'transform 0.3s ease';
+            o.style.transform = gb.style.transform = '';
+            $('body').removeClass('card-dragging');
+            setTimeout(function() {
+                if (!$overlay.is('.closing, .leaving')) o.style.transition = gb.style.transition = '';
+            }, 300);
+        }
+
+        o.addEventListener('touchstart', function(e) {
+            tracking = false;
+            if (!enabled() || e.touches.length !== 1) return;
+            var t = e.touches[0];
+            tracking = true; mode = null; dx = dy = 0;
+            startX = t.clientX; startY = t.clientY; startTop = o.scrollTop;
+            samples = [{ x: t.clientX, y: t.clientY, t: Date.now() }];
+        }, { passive: true });
+
+        o.addEventListener('touchmove', function(e) {
+            if (!tracking) return;
+            if (e.touches.length !== 1) { tracking = false; if (mode) springBack(); return; }
+            var t = e.touches[0];
+            dx = t.clientX - startX; dy = t.clientY - startY;
+            samples.push({ x: t.clientX, y: t.clientY, t: Date.now() });
+            if (samples.length > 20) samples.shift();
+
+            if (!mode) {
+                var ax = Math.abs(dx), ay = Math.abs(dy);
+                if (startTop <= 0 && o.scrollTop <= 0 && dy > 0 && ay >= ax) {
+                    // Arriba del todo y el dedo baja: aquí el scroll no haría nada, así que se reserva para el gesto
+                    if (e.cancelable) e.preventDefault();
+                    if (dy < LOCK) return;
+                    mode = 'down';
+                } else if (ax > LOCK && ax > ay * SIDE_RATIO && o.scrollTop === startTop
+                           && startX > EDGE && startX < window.innerWidth - EDGE) {
+                    mode = 'side';
+                } else {
+                    if (ax > LOCK || ay > LOCK) tracking = false;   // es scroll normal: se deja en paz
+                    return;
+                }
+                o.style.transition = 'none';
+                hideGoBack();
+                $('body').addClass('card-dragging');
+            }
+
+            if (e.cancelable) e.preventDefault();
+            if (mode === 'down') {
+                var y = Math.max(0, dy);
+                o.style.transform = 'translateY(' + y + 'px)';
+                setReveal(y / (window.innerHeight * 0.5));
+            } else {
+                o.style.transform = 'translateX(' + dx + 'px)';
+                setReveal(Math.abs(dx) / (window.innerWidth * 0.6));
+            }
+        }, { passive: false });
+
+        function end() {
+            if (!tracking) return;
+            tracking = false;
+            if (!mode) return;
+            var v = velocity();
+            if (mode === 'down') {
+                if (dy > CLOSE_DOWN || (v.y > FLICK && dy > 40)) closeProject('down');
+                else springBack();
+            } else {
+                var ax = Math.abs(dx);
+                var sameWay = (dx < 0 && v.x < 0) || (dx > 0 && v.x > 0);
+                if (ax > window.innerWidth * CLOSE_SIDE || (sameWay && Math.abs(v.x) > FLICK && ax > 60)) {
+                    closeProject(dx < 0 ? 'left' : 'right');
+                } else springBack();
+            }
+        }
+        o.addEventListener('touchend', end);
+        o.addEventListener('touchcancel', function() {
+            if (tracking && mode) springBack();
+            tracking = false;
+        });
+    })();
 
     // Cambia el contenido de la tarjeta (también desde los logos de navegación) sin cerrarla
     function showProject(project) {
@@ -458,9 +606,206 @@ $(document).ready(function() {
         });
     }
     
+    // ---------- MÓVIL: respuesta al toque ----------
+    // Las cajas de la home y las fotos de stuff crecen un poco mientras el dedo está encima
+    // (también mientras se arrastra para hacer scroll) y vuelven a su tamaño al soltar.
+    // El tamaño y la velocidad están en styles.css (.touch-pressed)
+    var PRESSABLE = '.project, .stuff img';
+    document.addEventListener('touchstart', function(e) {
+        if (e.touches.length !== 1 || !e.target.closest) return;
+        var el = e.target.closest(PRESSABLE);
+        if (el) el.classList.add('touch-pressed');
+    }, { passive: true });
+    ['touchend', 'touchcancel'].forEach(function(type) {
+        document.addEventListener(type, function(e) {
+            if (e.touches.length) return;
+            $('.touch-pressed').removeClass('touch-pressed');
+        }, { passive: true });
+    });
+
+    // ---------- STUFF EN MÓVIL: carrusel de fotos ----------
+    // Título arriba en el centro; la foto actual en grande y, a los lados, asomando más pequeñas
+    // y oscurecidas, la anterior y la siguiente. Se pasa de una a otra arrastrando hacia los lados
+    // y se cierra arrastrando hacia abajo (como las tarjetas de los proyectos) o tocando fuera de la foto
+    function openMobileViewer(list, startSrc) {
+        var items = list.map(function(s) { return s.trim(); }).filter(Boolean);
+        if (!items.length) return;
+        var SIDE_SCALE = 0.86;   // tamaño de la anterior y la siguiente (1 = igual que la actual)
+        var SIDE_DARK = 0.45;    // brillo de la anterior y la siguiente (1 = sin oscurecer)
+        var CHANGE = 0.2;        // recorrido lateral para pasar de foto (proporción del ancho de la foto)
+        var FLICK = 0.4;         // velocidad de un golpe rápido que pasa de foto o cierra (px/ms)
+        var LOCK = 10;           // píxeles antes de decidir si el gesto es lateral o hacia abajo
+        var CLOSE_DOWN = 120;    // recorrido hacia abajo para cerrar al soltar (px)
+        var OUT_MS = 350;        // lo que tarda en salir de la pantalla al cerrar
+
+        var $v = $('<div id="mViewer"><div class="mv-title"></div><div class="mv-stage"></div></div>').appendTo('body');
+        var v = $v[0], stage = $v.find('.mv-stage')[0], title = $v.find('.mv-title')[0];
+        $('body').addClass('viewer-open');
+
+        var slides = items.map(function() {
+            var el = document.createElement('div');
+            el.className = 'mv-slide';
+            stage.appendChild(el);
+            return el;
+        });
+        // Cada foto o vídeo se carga cuando está cerca de la actual
+        function load(i) {
+            if (i < 0 || i >= items.length || slides[i].firstChild) return;
+            var m;
+            if (/\.mp4$/i.test(items[i])) {
+                m = document.createElement('video');
+                m.muted = true; m.loop = true; m.playsInline = true;
+                m.setAttribute('playsinline', '');
+                m.preload = 'auto';
+            } else {
+                m = document.createElement('img');
+                m.alt = '';
+            }
+            m.src = items[i];
+            slides[i].appendChild(m);
+        }
+        function keyword(src) { return src.split('/')[2] || ''; }   // el nombre de la carpeta, como en escritorio
+        function slotW() { return slides[0].offsetWidth; }          // ancho de la foto actual (--mvW en styles.css)
+
+        // Empieza siempre por el primero de data-related (en macMini, el vídeo), no por la foto tocada
+        var index = 0;
+        var pos = index;   // posición del carrusel; con decimales mientras se arrastra
+        function render() {
+            var W = slotW();
+            slides.forEach(function(el, i) {
+                var d = i - pos, a = Math.min(1, Math.abs(d));
+                if (Math.abs(d) > 2.5) { el.style.visibility = 'hidden'; return; }
+                el.style.visibility = '';
+                el.style.transform = 'translate(-50%, -50%) translateX(' + (d * W) + 'px) scale(' + (1 - (1 - SIDE_SCALE) * a) + ')';
+                el.style.filter = 'brightness(' + (1 - (1 - SIDE_DARK) * a) + ')';
+            });
+        }
+        function setIndex(i) {
+            index = i;
+            title.textContent = keyword(items[i]);
+            [i, i - 1, i + 1, i - 2, i + 2].forEach(load);
+            slides.forEach(function(el, k) {     // solo se reproduce el vídeo que está en el centro
+                var m = el.firstChild;
+                if (!m || m.tagName !== 'VIDEO') return;
+                if (k === i) { var p = m.play(); if (p && p.catch) p.catch(function() {}); }
+                else m.pause();
+            });
+        }
+        var anim = 0;
+        function animateTo(target) {
+            cancelAnimationFrame(anim);
+            var from = pos, t0 = performance.now(), dur = 300;
+            (function step(now) {
+                var k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+                pos = from + (target - from) * e;
+                render();
+                if (k < 1) anim = requestAnimationFrame(step);
+            })(t0);
+        }
+
+        var closing = false;
+        function close() {
+            if (closing) return;
+            closing = true;
+            cancelAnimationFrame(anim);
+            v.style.transition = 'transform ' + OUT_MS + 'ms cubic-bezier(0.25, 0.8, 0.4, 1)';
+            v.style.transform = 'translateY(100%)';
+            setTimeout(function() {
+                $v.remove();
+                $('body').removeClass('viewer-open');
+                $(window).off('resize.mviewer');
+            }, OUT_MS);
+        }
+
+        // Gestos
+        var tracking = false, mode = null, sx, sy, dx, dy, basePos, samples;
+        function velocity() {
+            var last = samples[samples.length - 1], first = samples[0];
+            for (var i = samples.length - 1; i >= 0; i--) {
+                if (last.t - samples[i].t > 100) break;
+                first = samples[i];
+            }
+            var dt = Math.max(1, last.t - first.t);
+            return { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt };
+        }
+        v.addEventListener('touchstart', function(e) {
+            tracking = false;
+            if (closing || e.touches.length !== 1) return;
+            var t = e.touches[0];
+            tracking = true; mode = null; dx = dy = 0;
+            sx = t.clientX; sy = t.clientY;
+            samples = [{ x: sx, y: sy, t: Date.now() }];
+            cancelAnimationFrame(anim);
+            basePos = pos;
+        }, { passive: true });
+
+        v.addEventListener('touchmove', function(e) {
+            if (e.cancelable) e.preventDefault();     // dentro del carrusel la página nunca se desplaza
+            if (!tracking) return;
+            if (e.touches.length !== 1) { tracking = false; return; }
+            var t = e.touches[0];
+            dx = t.clientX - sx; dy = t.clientY - sy;
+            samples.push({ x: t.clientX, y: t.clientY, t: Date.now() });
+            if (samples.length > 20) samples.shift();
+            if (!mode) {
+                var ax = Math.abs(dx), ay = Math.abs(dy);
+                if (ax < LOCK && ay < LOCK) return;
+                if (ax >= ay) mode = 'side';
+                else if (dy > 0) { mode = 'down'; v.style.transition = 'none'; }
+                else { tracking = false; return; }
+            }
+            if (mode === 'side') {
+                var p = basePos - dx / slotW(), last = items.length - 1;
+                if (p < 0) p *= 0.3;                               // en la primera y la última foto, se resiste
+                else if (p > last) p = last + (p - last) * 0.3;
+                pos = p;
+                render();
+            } else {
+                v.style.transform = 'translateY(' + Math.max(0, dy) + 'px)';
+            }
+        }, { passive: false });
+
+        v.addEventListener('touchend', function(e) {
+            if (!tracking) return;
+            tracking = false;
+            if (!mode) {
+                // Toque sin arrastrar: fuera de la foto, cierra
+                if (!e.target.closest('.mv-slide img, .mv-slide video')) { e.preventDefault(); close(); }
+                return;
+            }
+            var vel = velocity();
+            if (mode === 'side') {
+                var target = index;
+                if (dx < -slotW() * CHANGE || (vel.x < -FLICK && dx < -20)) target = index + 1;
+                else if (dx > slotW() * CHANGE || (vel.x > FLICK && dx > 20)) target = index - 1;
+                target = Math.max(0, Math.min(items.length - 1, target));
+                if (target !== index) setIndex(target);
+                animateTo(target);
+            } else if (dy > CLOSE_DOWN || (vel.y > FLICK && dy > 40)) {
+                close();
+            } else {
+                v.style.transition = 'transform 0.3s ease';
+                v.style.transform = '';
+            }
+        });
+        v.addEventListener('touchcancel', function() {
+            if (!tracking) return;
+            tracking = false;
+            if (mode === 'side') animateTo(index);
+            else if (mode === 'down') { v.style.transition = 'transform 0.3s ease'; v.style.transform = ''; }
+        });
+
+        $(window).on('resize.mviewer', render);
+        setIndex(index);
+        render();
+    }
+
     $(".full-img").click(function () {
         var imagenSrc = $(this).attr("src");
         var relatedMedia = $(this).data("related").split(',');
+
+        // En móvil, el carrusel de arriba; en escritorio, el visor de siempre
+        if (isMobile()) { openMobileViewer(relatedMedia, imagenSrc); return; }
     
         var carouselIndex = 0;
     
