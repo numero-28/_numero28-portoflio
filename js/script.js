@@ -186,8 +186,12 @@ $(document).ready(function() {
         $('#HomekeepScroll').css('opacity', 0);
         clearHomeHover();
 
+        // El "(scroll down)" aparece cuando la tarjeta ha llegado; hasta entonces, oculto sin fundido
+        var ks = document.getElementById('keepScroll');
+        if (ks) ks.style.transition = 'none';
         showProject(project);                     // prepara el contenido mientras la tarjeta está fuera de la pantalla
-        $('#keepScroll').addClass('hidden');      // el "(scroll down)" aparece cuando la tarjeta ha llegado
+        $('#keepScroll').addClass('hidden');
+        if (ks) { ks.offsetHeight; ks.style.transition = ''; }
 
         setTimeout(function() {
             $overlay.addClass('open');
@@ -236,6 +240,8 @@ $(document).ready(function() {
                 gb.style.transform = '';
                 gb.offsetHeight;
                 gb.style.transition = '';
+                var ksEl = document.getElementById('keepScroll');   // "(scroll down)" vuelve a su sitio para la próxima vez
+                if (ksEl) { ksEl.style.transition = ''; ksEl.style.transform = ''; }
             }
             o.offsetHeight;
             $overlay.removeClass('reset').scrollTop(0);
@@ -284,6 +290,7 @@ $(document).ready(function() {
         var EDGE = 24;            // franja de los bordes izquierdo y derecho que se deja al navegador (px)
 
         var gb = document.getElementById('goBack');
+        var ks = document.getElementById('keepScroll');
         var tracking = false, mode = null, startX, startY, startTop, dx, dy, samples;
 
         function enabled() {
@@ -303,19 +310,29 @@ $(document).ready(function() {
             var dt = Math.max(1, last.t - first.t);
             return { x: (last.x - first.x) / dt, y: (last.y - first.y) / dt };
         }
-        // GO BACK baja hasta salir de la pantalla (sin desvanecerse) al empezar a arrastrar
+        // GO BACK y "(scroll down)" bajan hasta salir de la pantalla (sin desvanecerse) al empezar a arrastrar
         function hideGoBack() {
             var off = window.innerHeight - gb.getBoundingClientRect().top + 10;
             gb.style.transition = 'transform 0.25s ease-in';
             gb.style.transform = 'translate(-50%, ' + Math.round(off) + 'px)';
+            if (ks) {
+                var offK = window.innerHeight - ks.getBoundingClientRect().top + 10;
+                ks.style.transition = 'transform 0.25s ease-in, opacity 0.5s ease-in-out';
+                ks.style.transform = 'translate(-50%, ' + Math.round(offK) + 'px)';
+            }
         }
         // La tarjeta y GO BACK vuelven a su sitio
         function springBack() {
             o.style.transition = gb.style.transition = 'transform 0.3s ease';
             o.style.transform = gb.style.transform = '';
+            if (ks) {
+                ks.style.transition = 'transform 0.3s ease, opacity 0.5s ease-in-out';
+                ks.style.transform = '';
+            }
             $('body').removeClass('card-dragging');
             setTimeout(function() {
                 if (!$overlay.is('.closing, .leaving')) o.style.transition = gb.style.transition = '';
+                if (ks) ks.style.transition = '';
             }, 300);
         }
 
@@ -627,7 +644,9 @@ $(document).ready(function() {
     // Título arriba en el centro; la foto actual en grande y, a los lados, asomando más pequeñas
     // y oscurecidas, la anterior y la siguiente. Se pasa de una a otra arrastrando hacia los lados
     // y se cierra arrastrando hacia abajo (como las tarjetas de los proyectos) o tocando fuera de la foto
-    function openMobileViewer(list, startSrc) {
+    // Con opts.single (fotos de los proyectos) muestra una sola foto a pantalla completa, sin título ni vecinas
+    function openMobileViewer(list, opts) {
+        opts = opts || {};
         var items = list.map(function(s) { return s.trim(); }).filter(Boolean);
         if (!items.length) return;
         var SIDE_SCALE = 0.86;   // tamaño de la anterior y la siguiente (1 = igual que la actual)
@@ -639,6 +658,7 @@ $(document).ready(function() {
         var OUT_MS = 350;        // lo que tarda en salir de la pantalla al cerrar
 
         var $v = $('<div id="mViewer"><div class="mv-title"></div><div class="mv-stage"></div></div>').appendTo('body');
+        if (opts.single) $v.addClass('mv-single');
         var v = $v[0], stage = $v.find('.mv-stage')[0], title = $v.find('.mv-title')[0];
         $('body').addClass('viewer-open');
 
@@ -800,12 +820,20 @@ $(document).ready(function() {
         render();
     }
 
+    // PROYECTOS EN MÓVIL: tocar una foto la abre sola a pantalla completa (no el proyecto entero).
+    // Se cierra igual que las de stuff: arrastrando hacia abajo o tocando fuera de la foto.
+    // El logo del principio y los vídeos no se abren
+    $('.showProject').on('click', '.slide:not(.icon) > img', function() {
+        if (!isMobile()) return;
+        openMobileViewer([this.currentSrc || this.src], { single: true });
+    });
+
     $(".full-img").click(function () {
         var imagenSrc = $(this).attr("src");
         var relatedMedia = $(this).data("related").split(',');
 
         // En móvil, el carrusel de arriba; en escritorio, el visor de siempre
-        if (isMobile()) { openMobileViewer(relatedMedia, imagenSrc); return; }
+        if (isMobile()) { openMobileViewer(relatedMedia); return; }
     
         var carouselIndex = 0;
     

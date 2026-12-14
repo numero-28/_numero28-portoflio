@@ -578,6 +578,7 @@ body.index-hidden #projectDots {
 
 #b {
     font-family: var(--garaAlt);
+    font-size: 1.5em;
 }
 
 #desf {
@@ -1143,11 +1144,17 @@ body.index-hidden #projectDots {
         padding-bottom: calc(1.2em + env(safe-area-inset-bottom));
     }
 
-    /* Sin navegación entre proyectos ni "(scroll down)" */
+    /* Sin navegación entre proyectos */
     #prevProject,
-    #nextProject,
-    #keepScroll {
+    #nextProject {
         display: none !important;
+    }
+
+    /* "(scroll down)": igual que en escritorio (aparece al llegar la tarjeta y se va al bajar),
+       pero colocado justo encima de GO BACK, que en móvil está abajo */
+    #keepScroll {
+        top: auto;
+        bottom: calc(var(--gap) * 2 + env(safe-area-inset-bottom) + 4.2em);
     }
 
     /* Espacio al final de la tarjeta para que GO BACK no tape la firma */
@@ -1202,11 +1209,14 @@ body.index-hidden #projectDots {
         margin-top: 3em;
     }
 
-    /* Bloques de fotos y vídeos de los proyectos (no el logo inicial): a todo el ancho, cada uno con su
-       altura real y todos a la misma distancia (--photoGap), sean horizontales o verticales.
+    /* Bloques de fotos y vídeos de los proyectos (no el logo inicial): a todo el ancho y todos con la misma
+       altura (--rowH), calculada para que en la pantalla quepan justas 3 filas con su separación (--photoGap).
+       La foto rellena su bloque y se recorta lo que sobre, como en escritorio.
        Los que en escritorio van de dos en dos o a media anchura, aquí van igual (ver más abajo) */
     .showProject {
         --photoGap: calc(var(--gap) * 1.3);   /* separación entre fotos y vídeos (unos 11px) */
+        --rows: 3;                            /* filas de fotos que caben en la pantalla */
+        --rowH: calc(100svh / var(--rows) - var(--photoGap));  /* alto de cada fila */
         --textSpace: 6.5rem;                  /* aire arriba y abajo de los textos */
     }
 
@@ -1222,9 +1232,10 @@ body.index-hidden #projectDots {
     .slide:has(> img, > video):not(.icon) > img,
     .slide:has(> img, > video):not(.icon) > video {
         width: 100% !important;    /* los vídeos traen width/height en línea en el HTML */
-        height: auto !important;
+        height: var(--rowH) !important;
         max-width: none !important;
         margin: 0;
+        object-fit: cover;
     }
 
     /* Dos fotos o vídeos en el mismo bloque: lado a lado, como en escritorio, a la misma altura
@@ -1409,6 +1420,21 @@ body.index-hidden #projectDots {
         width: auto;
         height: auto;
         border-radius: var(--radius);
+    }
+
+    /* Foto de un proyecto a pantalla completa: una sola, sin título, con el margen general (--gap) alrededor */
+    #mViewer.mv-single {
+        --mvW: calc(100vw - 2 * var(--gap));
+    }
+
+    #mViewer.mv-single .mv-title {
+        display: none;
+    }
+
+    #mViewer.mv-single .mv-stage {
+        top: calc(env(safe-area-inset-top) + var(--gap));
+        bottom: calc(env(safe-area-inset-bottom) + var(--gap));
+        height: auto;
     }
 
     .carousel-media {
